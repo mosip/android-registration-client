@@ -102,8 +102,54 @@ public class AdminTestUtil extends BaseTestCase {
 				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
 				token);
 		JSONObject responseJson = new JSONObject(response.asString());
-		JSONObject responseobj = responseJson.getJSONObject("response");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if (responseobj == null) {
+			// Typically a duplicate (machine with same name/keys already exists); caller falls back to search
+			logger.warn("Create machine failed for name " + name + ": " + responseJson.opt("errors"));
+			return null;
+		}
 		return responseobj.getString("id");
+	}
+
+	public static JSONObject findMachineByName(String name) {
+		String token = kernelAuthLib.getTokenByRole("globalAdmin");
+		JSONObject filter = new JSONObject();
+		filter.put("columnName", "name");
+		filter.put("type", "equals");
+		filter.put("value", name);
+		JSONObject pagination = new JSONObject();
+		pagination.put("pageStart", 0);
+		pagination.put("pageFetch", 10);
+		JSONObject request = new JSONObject();
+		request.put("filters", new JSONArray().put(filter));
+		request.put("sort", new JSONArray());
+		request.put("pagination", pagination);
+		request.put("languageCode", getLanguageList().get(0));
+		JSONObject requestJson = new JSONObject();
+		requestJson.put("id", "string");
+		requestJson.put("metadata", new JSONObject());
+		requestJson.put("requesttime", AdminTestUtil.generateCurrentUTCTimeStamp());
+		requestJson.put("version", "string");
+		requestJson.put("request", request);
+
+		Response response = RestClient.postRequestWithCookie(BaseTestCase.ApplnURI + "/v1/masterdata/machines/search",
+				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
+				token);
+		JSONObject responseobj = new JSONObject(response.asString()).optJSONObject("response");
+		if (responseobj == null) {
+			return null;
+		}
+		JSONArray data = responseobj.optJSONArray("data");
+		if (data == null) {
+			return null;
+		}
+		for (int i = 0; i < data.length(); i++) {
+			JSONObject machine = data.getJSONObject(i);
+			if (name.equals(machine.optString("name"))) {
+				return machine;
+			}
+		}
+		return null;
 	}
 
 	public static void initialize() {
@@ -435,7 +481,96 @@ public class AdminTestUtil extends BaseTestCase {
 		logger.info(response);
 	}
 
+	public static String createOrFindMachine(String signPublicKey, String publicKey, String name) {
+		String id = creteaMachine(signPublicKey, publicKey, name);
+		if (id != null) {
+			return id;
+		}
+		JSONObject existing = findMachineByName(name);
+		if (existing != null && !existing.optString("id").isEmpty()) {
+			logger.info("Machine " + name + " already exists with id " + existing.optString("id") + "; reusing it");
+			return existing.optString("id");
+		}
+		throw new IllegalStateException("Could not create or find machine with name " + name);
+	}
+
+		public static String getCenterZoneCode(String centerId) {
+		String token = kernelAuthLib.getTokenByRole("globalAdmin");
+		String url = ApplnURI + "/v1/masterdata/registrationcenters/" + centerId + "/" + getLanguageList().get(0);
+		Response response = RestClient.getRequestWithCookie(url, MediaType.APPLICATION_JSON,
+				MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME, token);
+		JSONObject responseobj = new JSONObject(response.asString()).optJSONObject("response");
+		JSONArray centers = responseobj == null ? null : responseobj.optJSONArray("registrationCenters");
+		if (centers == null || centers.length() == 0) {
+			return null;
+		}
+		return centers.getJSONObject(0).optString("zoneCode", null);
+	}
+
+	public static String createRemapCenterUser(String centerId) {
+		String zoneCode = getCenterZoneCode(centerId);
+		if (zoneCode == null) {
+			throw new IllegalStateException("Registration center " + centerId + " not found on the server");
+		}
+		String user = KeycloakUserManager.createRemapUser();
+		mapUserToZone(user, zoneCode);
+		mapZone(user);
+		mapUserToCenter(user, centerId);
+		mapCenter(user);
+		logger.info(user + " mapped to center " + centerId + " (zone " + zoneCode + ")");
+		return user;
+	}
+
+	public static String updateMachineCenter(String machineName, String newCenterId, String signPublicKey,
+			String publicKey) {
+		JSONObject machine = findMachineByName(machineName);
+		if (machine == null) {
+			throw new IllegalStateException("Machine " + machineName + " not found on the server");
+		}
+		String zoneCode = getCenterZoneCode(newCenterId);
+		if (zoneCode == null) {
+			throw new IllegalStateException("Registration center " + newCenterId + " not found on the server");
+		}
+
+		JSONObject request = new JSONObject();
+		request.put("id", machine.optString("id"));
+		request.put("name", machineName);
+		request.put("serialNum", machine.optString("serialNum"));
+		request.put("macAddress", machine.optString("macAddress"));
+		request.put("ipAddress", machine.optString("ipAddress"));
+		request.put("machineSpecId", machine.optString("machineSpecId"));
+		request.put("langCode", machine.optString("langCode", getLanguageList().get(0)));
+		request.put("isActive", true);
+		request.put("validityDateTime", AdminTestUtil.generateFutureUTCTimeStamp(30));
+		request.put("publicKey", machine.optString("publicKey", publicKey));
+		request.put("signPublicKey", machine.optString("signPublicKey", signPublicKey));
+		request.put("regCenterId", newCenterId);
+		request.put("zoneCode", zoneCode);
+		JSONObject requestJson = new JSONObject();
+		requestJson.put("id", "string");
+		requestJson.put("metadata", new JSONObject());
+		requestJson.put("requesttime", AdminTestUtil.generateCurrentUTCTimeStamp());
+		requestJson.put("version", "string");
+		requestJson.put("request", request);
+
+		String token = kernelAuthLib.getTokenByRole("globalAdmin");
+		Response response = RestClient.putRequestWithCookie(ApplnURI + "/v1/masterdata/machines",
+				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
+				token);
+		JSONObject responseJson = new JSONObject(response.asString());
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if (responseobj == null) {
+			throw new IllegalStateException("Remapping machine " + machineName + " to center " + newCenterId
+					+ " failed: " + responseJson.opt("errors"));
+		}
+		logger.info("Machine " + machineName + " remapped to center " + newCenterId + " (zone " + zoneCode + ")");
+		return responseobj.optString("regCenterId");
+	}
+
 	public static String activateMachine(String id) {
+		if (id == null || id.isBlank()) {
+			throw new IllegalArgumentException("Machine id is required to activate a machine");
+		}
 		String token = kernelAuthLib.getTokenByRole("globalAdmin");
 		String url = ApplnURI + "/v1/masterdata/machines";
 		HashMap<String, String> map = new HashMap<String, String>();
@@ -445,7 +580,10 @@ public class AdminTestUtil extends BaseTestCase {
 				MediaType.APPLICATION_JSON, "Authorization", token);
 		logger.info(response);
 		JSONObject responseJson = new JSONObject(response.asString());
-		JSONObject responseobj = responseJson.getJSONObject("response");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if (responseobj == null) {
+			throw new IllegalStateException("Activating machine " + id + " failed: " + responseJson.opt("errors"));
+		}
 		return responseobj.getString("status");
 	}
 

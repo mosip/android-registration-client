@@ -88,6 +88,10 @@ public class ArcConfigManager extends io.mosip.testrig.apirig.utils.ConfigManage
 		return getProperty("iam-users-to-create-onboarder", "");
 	}
 	
+	public static String getIAMUsersToCreateRemap() {
+		return getProperty("iam-users-to-create-remap", "remap");
+	}
+
 	public static String getIAMUsersToCreateDifferentCenterUser(){
 		return getProperty("iam-users-to-create-differentCenterUser", "");
 	}

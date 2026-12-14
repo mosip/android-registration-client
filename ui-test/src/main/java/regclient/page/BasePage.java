@@ -327,19 +327,74 @@ public class BasePage {
 		driver.perform(Collections.singletonList(sequence));
 	}
 
+	protected void clickAndHold(WebElement element) {
+		waitForElementToBeVisible(element, 20);
+		org.openqa.selenium.Rectangle rect = element.getRect();
+		int x = rect.getX() + rect.getWidth() / 2;
+		int y = rect.getY() + rect.getHeight() / 2;
+		PointerInput finger1 = new PointerInput(PointerInput.Kind.TOUCH, "finger1");
+		Sequence sequence = new Sequence(finger1, 1)
+				.addAction(finger1.createPointerMove(Duration.ZERO, PointerInput.Origin.viewport(), x, y))
+				.addAction(finger1.createPointerDown(PointerInput.MouseButton.LEFT.asArg()))
+				.addAction(new Pause(finger1, Duration.ofSeconds(2)))
+				.addAction(finger1.createPointerUp(PointerInput.MouseButton.LEFT.asArg()));
+
+		driver.perform(Collections.singletonList(sequence));
+	}
+
+
 	protected void getMachineDetail() throws UnsupportedFlavorException, IOException, InterruptedException {
-		Toolkit toolkit = Toolkit.getDefaultToolkit();
-		Clipboard clipboard = toolkit.getSystemClipboard();
-		Transferable contents = clipboard.getContents(null);
-		if (contents != null && contents.isDataFlavorSupported(DataFlavor.stringFlavor)) {
-			String copiedText = (String) contents.getTransferData(DataFlavor.stringFlavor);
-			ObjectMapper objectMapper = new ObjectMapper();
-			JsonNode jsonNode = objectMapper.readTree(copiedText);
-			signPublicKey = jsonNode.get("signPublicKey").asText();
-			publicKey = jsonNode.get("publicKey").asText();
-			name = jsonNode.get("name").asText();
-		} else {
-			throw new UnsupportedFlavorException(DataFlavor.stringFlavor);
+		signPublicKey = null;
+		publicKey = null;
+		name = null;
+
+		String deviceText = null;
+		for (int attempt = 0; attempt < 5 && deviceText == null; attempt++) {
+			try {
+				String text = ((io.appium.java_client.clipboard.HasClipboard) driver).getClipboardText();
+				if (isMachineDetailJson(text)) {
+					deviceText = text;
+				}
+			} catch (Exception e) {
+				logger.warn("Could not read device clipboard (attempt {}): {}", attempt + 1, e.getMessage());
+			}
+			if (deviceText == null) {
+				Thread.sleep(1000);
+			}
+		}
+
+		String copiedText = deviceText;
+		if (copiedText == null) {
+			Transferable contents = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+			if (contents != null && contents.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+				String hostText = (String) contents.getTransferData(DataFlavor.stringFlavor);
+				if (isMachineDetailJson(hostText)) {
+					copiedText = hostText;
+				}
+			}
+		}
+		if (copiedText == null) {
+			throw new IllegalStateException("Machine details JSON (signPublicKey/publicKey/name) was not found on the "
+					+ "device or host clipboard after tapping COPY TEXT");
+		}
+
+		JsonNode jsonNode = new ObjectMapper().readTree(copiedText);
+		signPublicKey = jsonNode.get("signPublicKey").asText();
+		publicKey = jsonNode.get("publicKey").asText();
+		name = jsonNode.get("name").asText();
+		logger.info("Read machine details from {} clipboard for machine name {}", deviceText != null ? "device" : "host",
+				name);
+	}
+
+	private static boolean isMachineDetailJson(String text) {
+		if (text == null || text.isBlank()) {
+			return false;
+		}
+		try {
+			JsonNode node = new ObjectMapper().readTree(text);
+			return node.hasNonNull("signPublicKey") && node.hasNonNull("publicKey") && node.hasNonNull("name");
+		} catch (IOException e) {
+			return false;
 		}
 	}
 

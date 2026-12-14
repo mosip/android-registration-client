@@ -158,7 +158,7 @@ regclientScenariosToExecute=LoginTest,NewRegistrationAdult,UpdateMyUinUpdateDocu
 
 * Leave it empty to run the full suite from `testng.xml` (for a packaged JAR run, copy it into `target` first; see above).
 * Misspelled names are silently skipped; use the class names from `regclient.androidTestCases`.
-* On a fresh install or a new environment, run `AddMachineDetails,InitialLaunch,LoginTest` first.
+* On a fresh install or a new environment, run `InitialSetup,LoginTest` first.
 * Some scenarios need test data first; see [UIN / AID Generation Flow](#uin--aid-generation-flow).
 
 ---
