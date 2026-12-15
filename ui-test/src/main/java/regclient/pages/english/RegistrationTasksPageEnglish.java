@@ -85,6 +85,8 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 	private WebElement clientVersionText;
 
 	private static final Duration NO_SYNC_STARTED_RECLICK = Duration.ofSeconds(90);
+	/** While a sync runs, the Synchronize Data card shows "Syncing... {progress}%" instead of the last sync time. */
+	private static final String SYNC_IN_PROGRESS_TEXT = "Syncing";
 	private String syncLabelBeforeClick;
 
 	public RegistrationTasksPageEnglish(AppiumDriver driver) {
@@ -232,7 +234,8 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 				continue;
 			}
 			String label = readSyncButtonLabel();
-			if (!label.isEmpty() && !label.equals(syncLabelBeforeClick)) {
+			// The progress text also changes the label, so only a new last sync time counts as finished
+			if (!label.isEmpty() && !label.contains(SYNC_IN_PROGRESS_TEXT) && !label.equals(syncLabelBeforeClick)) {
 				logger.info("Manual sync finished without a popup: last sync time changed from '{}' to '{}'",
 						oneLine(syncLabelBeforeClick), oneLine(label));
 				if (isElementDisplayed(syncCompletedPopup, 10)) {
@@ -240,7 +243,8 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 				}
 				return true;
 			}
-			if (!clickedAgain && !label.isEmpty()
+			// Click again only if the label never changed, i.e. no sync started; never while progress is shown
+			if (!clickedAgain && label.equals(syncLabelBeforeClick)
 					&& System.currentTimeMillis() - start > NO_SYNC_STARTED_RECLICK.toMillis()) {
 				clickedAgain = true;
 				logger.info("No sync result {} s after clicking Synchronize Data and the last sync time is unchanged;"

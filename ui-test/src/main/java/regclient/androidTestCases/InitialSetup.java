@@ -33,7 +33,7 @@ public class InitialSetup extends AndroidBaseTest {
 	private static final int SKIP_TO_HOME_WAIT_SECONDS = 15;
 	private static final int SYNC_RESULT_WAIT_SECONDS = 600;
 	private static final Duration FIRST_LOGIN_DELAY = Duration.ofMinutes(10);
-	private static final Duration LOGIN_RETRY_INTERVAL = Duration.ofMinutes(3);
+	private static final Duration LOGIN_RETRY_INTERVAL = Duration.ofMinutes(1);
 	private static final Duration SYNC_TIMEOUT = Duration.ofMinutes(20);
 	private static final Duration MANUAL_SYNC_TIMEOUT = Duration.ofMinutes(10);
 
@@ -136,6 +136,10 @@ public class InitialSetup extends AndroidBaseTest {
 			if (remaining <= 0) {
 				fail("Initial sync did not complete within " + SYNC_TIMEOUT.toMinutes() + " minutes ("
 						+ attempt + " login attempts)");
+			}
+			if (result == InitialSyncResult.LOGIN_STUCK) {
+				logger.info("Login did not go through; relaunching and logging in again");
+				continue;
 			}
 			if (syncRan) {
 				// The machine is known to the server; nothing to wait for, so retry the manual sync now

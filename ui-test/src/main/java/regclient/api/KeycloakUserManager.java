@@ -30,7 +30,6 @@ public class KeycloakUserManager {
 	public static String onlyOperatorRoleUser = null;
 	public static String onboardingUser = null;
 	public static String differentCenterUser = null;
-	public static String remapUser = null;
 
 	private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(KeycloakUserManager.class);
 
@@ -359,42 +358,6 @@ public class KeycloakUserManager {
 			userResource.roles().realmLevel() //
 					.add((availableRoles.isEmpty() ? allRoles : availableRoles));
 		}
-	}
-
-	public static String createRemapUser() {
-		remapUser = BaseTestCase.currentModule + "-" + ArcConfigManager.getIAMUsersToCreateRemap();
-		logger.info(remapUser);
-		UserRepresentation user = new UserRepresentation();
-		user.setEnabled(true);
-		user.setUsername(remapUser);
-		user.setFirstName(remapUser);
-		user.setLastName(remapUser);
-		user.setEmail("automation" + remapUser + "@automationlabs.com");
-
-		RealmResource realmResource = getKeycloakInstance().realm(ArcConfigManager.getIAMRealmId());
-		UsersResource usersRessource = realmResource.users();
-		var response = usersRessource.create(user);
-		logger.info("Response: {} {}", response.getStatus(), response.getStatusInfo());
-		if (response.getStatus() == 409) {
-			logger.info("User {} already exists; reusing it", remapUser);
-			return remapUser;
-		}
-		UserResource userResource = usersRessource.get(CreatedResponseUtil.getCreatedId(response));
-
-		CredentialRepresentation passwordCred = new CredentialRepresentation();
-		passwordCred.setTemporary(false);
-		passwordCred.setType(CredentialRepresentation.PASSWORD);
-		passwordCred.setValue(ArcConfigManager.getIAMUsersPassword());
-		userResource.resetPassword(passwordCred);
-
-		List<RoleRepresentation> allRoles = realmResource.roles().list();
-		List<RoleRepresentation> availableRoles = new ArrayList<>();
-		for (String role : ArcConfigManager.getRolesForUser().split(",")) {
-			allRoles.stream().filter(r -> r.getName().equalsIgnoreCase(role)).findFirst()
-					.ifPresent(availableRoles::add);
-		}
-		userResource.roles().realmLevel().add(availableRoles.isEmpty() ? allRoles : availableRoles);
-		return remapUser;
 	}
 
 	public static String getDateTime() {

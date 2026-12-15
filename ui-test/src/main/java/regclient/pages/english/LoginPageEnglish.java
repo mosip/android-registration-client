@@ -280,6 +280,8 @@ public class LoginPageEnglish extends LoginPage {
 		COMPLETED, FAILED,
 		LOGGED_IN_WITHOUT_SYNC,
 		APP_CLOSED,
+		/** The login screen is still shown after the login tap, so no sync started; retry the login instead of waiting. */
+		LOGIN_STUCK,
 		NO_RESULT
 	}
 
@@ -293,6 +295,8 @@ public class LoginPageEnglish extends LoginPage {
 	}
 
 	private static final long HOME_WITHOUT_SYNC_GRACE_MS = 60_000L;
+	private static final long LOGIN_SCREEN_STUCK_MS = 90_000L;
+	private static final long APP_STATE_CHECK_INTERVAL_MS = 5_000L;
 
 	public InitialSyncResult waitForInitialSyncResult(int timeoutSeconds) {
 		return waitForInitialSyncResult(timeoutSeconds, HOME_WITHOUT_SYNC_GRACE_MS);
@@ -305,6 +309,8 @@ public class LoginPageEnglish extends LoginPage {
 	public InitialSyncResult waitForInitialSyncResult(int timeoutSeconds, long homeGraceMs) {
 		long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
 		long homeSeenSince = -1;
+		long loginSeenSince = -1;
+		long lastAppStateCheck = 0;
 		while (System.currentTimeMillis() < deadline) {
 			if (isElementDisplayed(syncCompletedContainsMessage, 2)) {
 				return InitialSyncResult.COMPLETED;
@@ -313,9 +319,23 @@ public class LoginPageEnglish extends LoginPage {
 				logger.info("Initial sync failed: 'Sync. Failed' popup displayed");
 				return InitialSyncResult.FAILED;
 			}
-			if (isArcAppClosed()) {
-				logger.info("Registration Client is no longer in the foreground during the initial sync");
-				return InitialSyncResult.APP_CLOSED;
+			if (System.currentTimeMillis() - lastAppStateCheck >= APP_STATE_CHECK_INTERVAL_MS) {
+				lastAppStateCheck = System.currentTimeMillis();
+				if (isArcAppClosed()) {
+					logger.info("Registration Client is no longer in the foreground during the initial sync");
+					return InitialSyncResult.APP_CLOSED;
+				}
+			}
+			if (isElementDisplayed(loginButton, 1)) {
+				if (loginSeenSince < 0) {
+					loginSeenSince = System.currentTimeMillis();
+				} else if (System.currentTimeMillis() - loginSeenSince >= LOGIN_SCREEN_STUCK_MS) {
+					logger.info("Login screen still shown {} s after login; the login did not go through",
+							LOGIN_SCREEN_STUCK_MS / 1000);
+					return InitialSyncResult.LOGIN_STUCK;
+				}
+			} else {
+				loginSeenSince = -1;
 			}
 			if (isElementDisplayed(homeSynchronizeDataButton, 1) || isElementDisplayed(skipToHomeButton, 1)) {
 				if (homeGraceMs <= 0) {

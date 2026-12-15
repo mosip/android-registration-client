@@ -54,16 +54,6 @@ public class RestClient {
 		RESTCLIENT_LOGGER.info("REST-ASSURED: The response Time is: " + postResponse.time());
 		return postResponse;
 	}
-	public static Response putRequestWithCookie(String url, Object body, String contentHeader, String acceptHeader,
-			String cookieName, String cookieValue) {
-		RESTCLIENT_LOGGER.info("REST-ASSURED: Sending a PUT request to " + url);
-		Response putResponse = given().config(config).relaxedHTTPSValidation().body(body).contentType(contentHeader)
-				.cookie(cookieName, cookieValue).accept(acceptHeader).log().all().when().put(url).then().log().all()
-				.extract().response();
-		RESTCLIENT_LOGGER.info("REST-ASSURED: The response from the request is: " + putResponse.asString());
-		return putResponse;
-	}
-
 	// Form-encoded POST (e.g. Keycloak token). No .log().all(): the form carries client secrets and passwords
 	public static Response postRequestWithFormParams(String url, Map<String, String> formParams) {
 		RESTCLIENT_LOGGER.info("REST-ASSURED: Sending a form POST request to " + url);

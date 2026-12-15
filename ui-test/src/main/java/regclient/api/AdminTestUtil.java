@@ -36,6 +36,14 @@ public class AdminTestUtil extends BaseTestCase {
 	public static boolean initialized = false;
 	private static String zoneMappingRequest = "/config/Authorization/zoneMappingRequest.json";
 
+	private static String machinesUrl() {
+		return ApplnURI + ArcConfigManager.getProperty("machineUrl", "/v1/masterdata/machines");
+	}
+
+	private static String machineSearchUrl() {
+		return ApplnURI + ArcConfigManager.getProperty("machineSearchUrl", "/v1/masterdata/machines/search");
+	}
+
 	public static String getmachinespecificationsID(String role) {
 		String machineDetails = RestClient
 				.getRequestWithCookie(ApplnURI + "/v1/masterdata/machinespecifications/all", MediaType.APPLICATION_JSON,
@@ -98,7 +106,7 @@ public class AdminTestUtil extends BaseTestCase {
 		requestJson.getJSONObject("request").put("zoneCode", propsKernel.getProperty("zone"));
 		requestJson.getJSONObject("request").put("signPublicKey", signPublicKey);
 
-		response = RestClient.postRequestWithCookie(BaseTestCase.ApplnURI + "/v1/masterdata/machines",
+		response = RestClient.postRequestWithCookie(machinesUrl(),
 				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
 				token);
 		JSONObject responseJson = new JSONObject(response.asString());
@@ -132,7 +140,7 @@ public class AdminTestUtil extends BaseTestCase {
 		requestJson.put("version", "string");
 		requestJson.put("request", request);
 
-		Response response = RestClient.postRequestWithCookie(BaseTestCase.ApplnURI + "/v1/masterdata/machines/search",
+		Response response = RestClient.postRequestWithCookieNoLog(machineSearchUrl(),
 				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
 				token);
 		JSONObject responseobj = new JSONObject(response.asString()).optJSONObject("response");
@@ -494,90 +502,17 @@ public class AdminTestUtil extends BaseTestCase {
 		throw new IllegalStateException("Could not create or find machine with name " + name);
 	}
 
-		public static String getCenterZoneCode(String centerId) {
-		String token = kernelAuthLib.getTokenByRole("globalAdmin");
-		String url = ApplnURI + "/v1/masterdata/registrationcenters/" + centerId + "/" + getLanguageList().get(0);
-		Response response = RestClient.getRequestWithCookie(url, MediaType.APPLICATION_JSON,
-				MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME, token);
-		JSONObject responseobj = new JSONObject(response.asString()).optJSONObject("response");
-		JSONArray centers = responseobj == null ? null : responseobj.optJSONArray("registrationCenters");
-		if (centers == null || centers.length() == 0) {
-			return null;
-		}
-		return centers.getJSONObject(0).optString("zoneCode", null);
-	}
-
-	public static String createRemapCenterUser(String centerId) {
-		String zoneCode = getCenterZoneCode(centerId);
-		if (zoneCode == null) {
-			throw new IllegalStateException("Registration center " + centerId + " not found on the server");
-		}
-		String user = KeycloakUserManager.createRemapUser();
-		mapUserToZone(user, zoneCode);
-		mapZone(user);
-		mapUserToCenter(user, centerId);
-		mapCenter(user);
-		logger.info(user + " mapped to center " + centerId + " (zone " + zoneCode + ")");
-		return user;
-	}
-
-	public static String updateMachineCenter(String machineName, String newCenterId, String signPublicKey,
-			String publicKey) {
-		JSONObject machine = findMachineByName(machineName);
-		if (machine == null) {
-			throw new IllegalStateException("Machine " + machineName + " not found on the server");
-		}
-		String zoneCode = getCenterZoneCode(newCenterId);
-		if (zoneCode == null) {
-			throw new IllegalStateException("Registration center " + newCenterId + " not found on the server");
-		}
-
-		JSONObject request = new JSONObject();
-		request.put("id", machine.optString("id"));
-		request.put("name", machineName);
-		request.put("serialNum", machine.optString("serialNum"));
-		request.put("macAddress", machine.optString("macAddress"));
-		request.put("ipAddress", machine.optString("ipAddress"));
-		request.put("machineSpecId", machine.optString("machineSpecId"));
-		request.put("langCode", machine.optString("langCode", getLanguageList().get(0)));
-		request.put("isActive", true);
-		request.put("validityDateTime", AdminTestUtil.generateFutureUTCTimeStamp(30));
-		request.put("publicKey", machine.optString("publicKey", publicKey));
-		request.put("signPublicKey", machine.optString("signPublicKey", signPublicKey));
-		request.put("regCenterId", newCenterId);
-		request.put("zoneCode", zoneCode);
-		JSONObject requestJson = new JSONObject();
-		requestJson.put("id", "string");
-		requestJson.put("metadata", new JSONObject());
-		requestJson.put("requesttime", AdminTestUtil.generateCurrentUTCTimeStamp());
-		requestJson.put("version", "string");
-		requestJson.put("request", request);
-
-		String token = kernelAuthLib.getTokenByRole("globalAdmin");
-		Response response = RestClient.putRequestWithCookie(ApplnURI + "/v1/masterdata/machines",
-				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
-				token);
-		JSONObject responseJson = new JSONObject(response.asString());
-		JSONObject responseobj = responseJson.optJSONObject("response");
-		if (responseobj == null) {
-			throw new IllegalStateException("Remapping machine " + machineName + " to center " + newCenterId
-					+ " failed: " + responseJson.opt("errors"));
-		}
-		logger.info("Machine " + machineName + " remapped to center " + newCenterId + " (zone " + zoneCode + ")");
-		return responseobj.optString("regCenterId");
-	}
-
 	public static String activateMachine(String id) {
 		if (id == null || id.isBlank()) {
 			throw new IllegalArgumentException("Machine id is required to activate a machine");
 		}
 		String token = kernelAuthLib.getTokenByRole("globalAdmin");
-		String url = ApplnURI + "/v1/masterdata/machines";
+		String url = machinesUrl();
 		HashMap<String, String> map = new HashMap<String, String>();
 		map.put("isActive", "true");
 		map.put("id", id);
 		Response response = RestClient.patchRequestWithCookieAndQueryParm(url, map, MediaType.APPLICATION_JSON,
-				MediaType.APPLICATION_JSON, "Authorization", token);
+				MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME, token);
 		logger.info(response);
 		JSONObject responseJson = new JSONObject(response.asString());
 		JSONObject responseobj = responseJson.optJSONObject("response");
