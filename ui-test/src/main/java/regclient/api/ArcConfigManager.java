@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -107,6 +108,24 @@ public class ArcConfigManager extends io.mosip.testrig.apirig.utils.ConfigManage
 	public static String getProperty(String key, String defaultValue) {
 		String value = propertiesMap.get(key) == null ? "" : propertiesMap.get(key).toString();
 		return (value != null && !value.trim().isEmpty()) ? value : defaultValue;
+	}
+
+	// For values that must come from a properties file, so a missing key fails with its name
+	public static String getRequiredProperty(String key) {
+		String value = getProperty(key, "").trim();
+		if (value.isEmpty()) {
+			throw new IllegalStateException("Missing required property: " + key);
+		}
+		return value;
+	}
+
+	/** Reads a wait, in seconds, from the properties. */
+	public static Duration getWait(String key) {
+		return Duration.ofSeconds(Long.parseLong(getRequiredProperty(key)));
+	}
+
+	public static int getWaitSeconds(String key) {
+		return (int) getWait(key).getSeconds();
 	}
 
 	public static int getTimeout() {

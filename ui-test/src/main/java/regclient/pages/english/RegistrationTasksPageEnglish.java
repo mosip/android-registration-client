@@ -8,7 +8,10 @@ import java.time.Duration;
 import org.openqa.selenium.WebElement;
 
 import io.appium.java_client.AppiumDriver;
+import io.appium.java_client.pagefactory.AndroidBy;
+import io.appium.java_client.pagefactory.AndroidFindAll;
 import io.appium.java_client.pagefactory.AndroidFindBy;
+import regclient.api.ArcConfigManager;
 import regclient.page.DashboardPage;
 import regclient.page.OperationalTaskPage;
 import regclient.page.ProfilePage;
@@ -74,9 +77,19 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 	
 	@AndroidFindBy(accessibility = "Restart")
 	private WebElement restartButton;
+
+	@AndroidFindAll({
+			@AndroidBy(uiAutomator = "new UiSelector().descriptionMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(uiAutomator = "new UiSelector().textMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(xpath = "//android.widget.Toast[contains(@text,'Sync') and contains(@text,'Failed')]") })
+	private WebElement syncFailedPopup;
 	
 	@AndroidFindBy(xpath = "//*[contains(@content-desc,'Client Version')]")
 	private WebElement clientVersionText;
+
+	/** While a sync runs, the Synchronize Data card shows "Syncing... {progress}%" instead of the last sync time. */
+	private static final String SYNC_IN_PROGRESS_TEXT = "Syncing";
+	private String syncLabelBeforeClick;
 
 	public RegistrationTasksPageEnglish(AppiumDriver driver) {
 		super(driver);
@@ -190,7 +203,90 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 	public boolean isSettingsButtonDisplayed() {
 		return isElementDisplayed(settingsButton);
 	}
-	
+
+	public void startManualSync() {
+		syncLabelBeforeClick = readSyncButtonLabel();
+		logger.info("Clicking Synchronize Data; button before the click: '{}'", oneLine(syncLabelBeforeClick));
+		clickOnElement(synchronizeDataButton);
+		waitTime(2);
+		logger.info("Screen right after clicking Synchronize Data:");
+		logScreen();
+	}
+
+	public boolean waitForManualSyncResult(Duration maxWait) {
+		long start = System.currentTimeMillis();
+		long deadline = start + maxWait.toMillis();
+		boolean clickedAgain = false;
+		Duration reclickAfter = ArcConfigManager.getWait("noSyncStartedReclickSeconds");
+		while (System.currentTimeMillis() < deadline) {
+			if (isElementDisplayed(syncCompletedPopup, 3)) {
+				clickOnElement(restartButton);
+				return true;
+			}
+			if (isElementDisplayed(syncFailedPopup, 2)) {
+				logger.info("Manual sync failed: 'Sync. Failed' popup displayed");
+				logScreen();
+				return false;
+			}
+			if (isArcAppClosedSafely()) {
+				logger.info("Registration Client is no longer in the foreground during the manual sync");
+				logScreen();
+				return false;
+			}
+			if (syncLabelBeforeClick == null || syncLabelBeforeClick.isEmpty()) {
+				continue;
+			}
+			String label = readSyncButtonLabel();
+			// The progress text also changes the label, so only a new last sync time counts as finished
+			if (!label.isEmpty() && !label.contains(SYNC_IN_PROGRESS_TEXT) && !label.equals(syncLabelBeforeClick)) {
+				logger.info("Manual sync finished without a popup: last sync time changed from '{}' to '{}'",
+						oneLine(syncLabelBeforeClick), oneLine(label));
+				if (isElementDisplayed(syncCompletedPopup, 10)) {
+					clickOnElement(restartButton);
+				}
+				return true;
+			}
+			// Click again only if the label never changed, i.e. no sync started; never while progress is shown
+			if (!clickedAgain && label.equals(syncLabelBeforeClick)
+					&& System.currentTimeMillis() - start > reclickAfter.toMillis()) {
+				clickedAgain = true;
+				logger.info("No sync result {} s after clicking Synchronize Data and the last sync time is unchanged;"
+						+ " clicking it again", reclickAfter.getSeconds());
+				logScreen();
+				clickOnElement(synchronizeDataButton);
+			}
+		}
+		logger.info("Manual sync gave no result within {} s (last sync time before the click: '{}', now: '{}')",
+				maxWait.getSeconds(), oneLine(syncLabelBeforeClick), oneLine(readSyncButtonLabel()));
+		logScreen();
+		return false;
+	}
+
+	private String readSyncButtonLabel() {
+		return safeGetAttr(synchronizeDataButton, "content-desc");
+	}
+
+	private static String oneLine(String text) {
+		return text == null ? "" : text.replace('\n', ' ');
+	}
+
+	private boolean isArcAppClosedSafely() {
+		try {
+			return !isArcAppInForeground();
+		} catch (RuntimeException e) {
+			logger.warn("Could not read the ARC app state: {}", e.getMessage());
+			return false;
+		}
+	}
+
+	private void logScreen() {
+		try {
+			logger.info("Screen:\n{}", driver.getPageSource());
+		} catch (RuntimeException e) {
+			logger.warn("Could not read the page source: {}", e.getMessage());
+		}
+	}
+
 	public void handleIfSyncPopUpDisplayed() {
 		waitForSyncPopupAndRestart(syncCompletedPopup, restartButton, Duration.ofMinutes(10));
 	}
