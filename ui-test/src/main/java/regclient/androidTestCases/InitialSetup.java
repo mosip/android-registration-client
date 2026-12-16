@@ -99,9 +99,10 @@ public class InitialSetup extends AndroidBaseTest {
 			logger.info("Initial login attempt {}", attempt);
 			login(loginPage);
 
+			int waitSeconds = syncResultWaitSeconds(deadline);
 			InitialSyncResult result = syncRan
-					? loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"), 0)
-					: loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"));
+					? loginPage.waitForInitialSyncResult(waitSeconds, 0)
+					: loginPage.waitForInitialSyncResult(waitSeconds);
 			if (result != InitialSyncResult.NO_RESULT) {
 				syncRan = true;
 			}
@@ -109,16 +110,16 @@ public class InitialSetup extends AndroidBaseTest {
 				logger.info("Initial sync completed on attempt {}", attempt);
 				return;
 			}
-			if (result == InitialSyncResult.FAILED && synchronizeAfterFailedInitialSync(loginPage)) {
+			if (result == InitialSyncResult.FAILED && synchronizeAfterFailedInitialSync(loginPage, deadline)) {
 				logger.info("Manual sync completed after failed initial sync (attempt {})", attempt);
 				return;
 			}
 			// Typical after an earlier failed auto-sync: the next login goes straight in and no initial sync runs
-			if (result == InitialSyncResult.LOGGED_IN_WITHOUT_SYNC && synchronizeFromHome(loginPage)) {
+			if (result == InitialSyncResult.LOGGED_IN_WITHOUT_SYNC && synchronizeFromHome(loginPage, deadline)) {
 				logger.info("Manual sync completed after login without initial sync (attempt {})", attempt);
 				return;
 			}
-			if (result == InitialSyncResult.APP_CLOSED && relaunchAndSynchronize(loginPage)) {
+			if (result == InitialSyncResult.APP_CLOSED && relaunchAndSynchronize(loginPage, deadline)) {
 				logger.info("Manual sync completed after the app closed during the initial sync (attempt {})", attempt);
 				return;
 			}
@@ -191,7 +192,7 @@ public class InitialSetup extends AndroidBaseTest {
 		loginPage.clickOnloginButton();
 	}
 
-	private boolean synchronizeAfterFailedInitialSync(LoginPageEnglish loginPage) {
+	private boolean synchronizeAfterFailedInitialSync(LoginPageEnglish loginPage, long deadline) {
 		try {
 			logger.info("Initial sync failed; relaunching and logging in again to run Synchronize Data");
 			loginPage.relaunchApplication();
@@ -200,11 +201,22 @@ public class InitialSetup extends AndroidBaseTest {
 			logger.warn("Login after failed initial sync did not work: {}", e.getMessage());
 			return false;
 		}
-		return synchronizeFromHome(loginPage);
+		return synchronizeFromHome(loginPage, deadline);
+	}
+
+	/** The configured wait, cut short so that it never runs past the initial sync deadline. */
+	private static Duration cappedByDeadline(String waitKey, long deadline) {
+		Duration configured = ArcConfigManager.getWait(waitKey);
+		Duration remaining = Duration.ofMillis(Math.max(0, deadline - System.currentTimeMillis()));
+		return remaining.compareTo(configured) < 0 ? remaining : configured;
+	}
+
+	private static int syncResultWaitSeconds(long deadline) {
+		return (int) cappedByDeadline("syncResultWaitSeconds", deadline).getSeconds();
 	}
 
 	/** Relaunches the app, logs in, and runs Synchronize Data if the login lands on the home page. */
-	private boolean relaunchAndSynchronize(LoginPageEnglish loginPage) {
+	private boolean relaunchAndSynchronize(LoginPageEnglish loginPage, long deadline) {
 		try {
 			logger.info("Relaunching the Registration Client after it closed during the initial sync");
 			loginPage.relaunchApplication();
@@ -214,21 +226,21 @@ public class InitialSetup extends AndroidBaseTest {
 			return false;
 		}
 		// A sync already ran (and crashed), so the app will not start one: go straight to Synchronize Data
-		InitialSyncResult result = loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"), 0);
+		InitialSyncResult result = loginPage.waitForInitialSyncResult(syncResultWaitSeconds(deadline), 0);
 		switch (result) {
 		case COMPLETED:
 			return true;
 		case LOGGED_IN_WITHOUT_SYNC:
-			return synchronizeFromHome(loginPage);
+			return synchronizeFromHome(loginPage, deadline);
 		case FAILED:
-			return synchronizeAfterFailedInitialSync(loginPage);
+			return synchronizeAfterFailedInitialSync(loginPage, deadline);
 		default:
 			logger.info("No usable result after relaunch: {}", result);
 			return false;
 		}
 	}
 
-	private boolean synchronizeFromHome(LoginPageEnglish loginPage) {
+	private boolean synchronizeFromHome(LoginPageEnglish loginPage, long deadline) {
 		try {
 			if (!loginPage.isHomePageDisplayed(2) && loginPage.isSkipToHomeButtonDisplayed(ArcConfigManager.getWaitSeconds("skipToHomeWaitSeconds"))) {
 				loginPage.clickOnSkipToHomeButton();
@@ -236,7 +248,7 @@ public class InitialSetup extends AndroidBaseTest {
 			RegistrationTasksPageEnglish homePage = new RegistrationTasksPageEnglish(driver);
 			homePage.handleLocationPermission();
 			homePage.startManualSync();
-			return homePage.waitForManualSyncResult(ArcConfigManager.getWait("manualSyncTimeoutSeconds"));
+			return homePage.waitForManualSyncResult(cappedByDeadline("manualSyncTimeoutSeconds", deadline));
 		} catch (RuntimeException e) {
 			logger.warn("Manual sync from the home page did not work: {}", e.getMessage());
 			return false;
