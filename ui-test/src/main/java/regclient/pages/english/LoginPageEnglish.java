@@ -2,7 +2,10 @@ package regclient.pages.english;
 
 import io.appium.java_client.AppiumDriver;
 import io.appium.java_client.android.AndroidDriver;
+import io.appium.java_client.pagefactory.AndroidBy;
+import io.appium.java_client.pagefactory.AndroidFindAll;
 import io.appium.java_client.pagefactory.AndroidFindBy;
+import regclient.api.ArcConfigManager;
 import regclient.page.LoginPage;
 import regclient.page.RegistrationTasksPage;
 
@@ -105,16 +108,17 @@ public class LoginPageEnglish extends LoginPage {
 	@AndroidFindBy(accessibility = "Sync Completed Successfully")
 	private WebElement syncCompletedSuccessfullyMessage;
 
-	@AndroidFindBy(xpath = "//*[contains(@content-desc,'Sync Completed') or contains(@text,'Sync Completed')]")
+	@AndroidFindAll({ @AndroidBy(uiAutomator = "new UiSelector().descriptionContains(\"Sync Completed\")"),
+			@AndroidBy(xpath = "//android.widget.Toast[contains(@text,'Sync Completed')]") })
 	private WebElement syncCompletedContainsMessage;
 
 	@AndroidFindBy(uiAutomator = "new UiSelector().descriptionStartsWith(\"Synchronize Data\")")
 	private WebElement homeSynchronizeDataButton;
 
-	@AndroidFindBy(xpath = "//*[(contains(@content-desc,'Sync') and contains(@content-desc,'Failed'))"
-			+ " or (contains(@text,'Sync') and contains(@text,'Failed'))"
-			+ " or contains(@content-desc,'Please connect with the system admin')"
-			+ " or contains(@text,'Please connect with the system admin')]")
+	@AndroidFindAll({
+			@AndroidBy(uiAutomator = "new UiSelector().descriptionMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(uiAutomator = "new UiSelector().textMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(xpath = "//android.widget.Toast[contains(@text,'Sync') and contains(@text,'Failed')]") })
 	private WebElement syncFailedMessage;
 
 	@AndroidFindBy(uiAutomator = "new UiSelector().descriptionContains(\"Credentials not found\")")
@@ -294,12 +298,10 @@ public class LoginPageEnglish extends LoginPage {
 		}
 	}
 
-	private static final long HOME_WITHOUT_SYNC_GRACE_MS = 60_000L;
-	private static final long LOGIN_SCREEN_STUCK_MS = 90_000L;
-	private static final long APP_STATE_CHECK_INTERVAL_MS = 5_000L;
 
 	public InitialSyncResult waitForInitialSyncResult(int timeoutSeconds) {
-		return waitForInitialSyncResult(timeoutSeconds, HOME_WITHOUT_SYNC_GRACE_MS);
+		return waitForInitialSyncResult(timeoutSeconds,
+				ArcConfigManager.getWait("homeWithoutSyncGraceSeconds").toMillis());
 	}
 
 	public boolean isHomePageDisplayed(int waitTime) {
@@ -311,6 +313,8 @@ public class LoginPageEnglish extends LoginPage {
 		long homeSeenSince = -1;
 		long loginSeenSince = -1;
 		long lastAppStateCheck = 0;
+		long loginStuckMs = ArcConfigManager.getWait("loginScreenStuckSeconds").toMillis();
+		long appStateCheckMs = ArcConfigManager.getWait("appStateCheckIntervalSeconds").toMillis();
 		while (System.currentTimeMillis() < deadline) {
 			if (isElementDisplayed(syncCompletedContainsMessage, 2)) {
 				return InitialSyncResult.COMPLETED;
@@ -319,7 +323,7 @@ public class LoginPageEnglish extends LoginPage {
 				logger.info("Initial sync failed: 'Sync. Failed' popup displayed");
 				return InitialSyncResult.FAILED;
 			}
-			if (System.currentTimeMillis() - lastAppStateCheck >= APP_STATE_CHECK_INTERVAL_MS) {
+			if (System.currentTimeMillis() - lastAppStateCheck >= appStateCheckMs) {
 				lastAppStateCheck = System.currentTimeMillis();
 				if (isArcAppClosed()) {
 					logger.info("Registration Client is no longer in the foreground during the initial sync");
@@ -329,9 +333,9 @@ public class LoginPageEnglish extends LoginPage {
 			if (isElementDisplayed(loginButton, 1)) {
 				if (loginSeenSince < 0) {
 					loginSeenSince = System.currentTimeMillis();
-				} else if (System.currentTimeMillis() - loginSeenSince >= LOGIN_SCREEN_STUCK_MS) {
+				} else if (System.currentTimeMillis() - loginSeenSince >= loginStuckMs) {
 					logger.info("Login screen still shown {} s after login; the login did not go through",
-							LOGIN_SCREEN_STUCK_MS / 1000);
+							loginStuckMs / 1000);
 					return InitialSyncResult.LOGIN_STUCK;
 				}
 			} else {

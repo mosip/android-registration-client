@@ -8,7 +8,10 @@ import java.time.Duration;
 import org.openqa.selenium.WebElement;
 
 import io.appium.java_client.AppiumDriver;
+import io.appium.java_client.pagefactory.AndroidBy;
+import io.appium.java_client.pagefactory.AndroidFindAll;
 import io.appium.java_client.pagefactory.AndroidFindBy;
+import regclient.api.ArcConfigManager;
 import regclient.page.DashboardPage;
 import regclient.page.OperationalTaskPage;
 import regclient.page.ProfilePage;
@@ -75,16 +78,15 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 	@AndroidFindBy(accessibility = "Restart")
 	private WebElement restartButton;
 
-	@AndroidFindBy(xpath = "//*[(contains(@content-desc,'Sync') and contains(@content-desc,'Failed'))"
-			+ " or (contains(@text,'Sync') and contains(@text,'Failed'))"
-			+ " or contains(@content-desc,'Please connect with the system admin')"
-			+ " or contains(@text,'Please connect with the system admin')]")
+	@AndroidFindAll({
+			@AndroidBy(uiAutomator = "new UiSelector().descriptionMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(uiAutomator = "new UiSelector().textMatches(\"(?s).*(Sync.*Failed|Please connect with the system admin).*\")"),
+			@AndroidBy(xpath = "//android.widget.Toast[contains(@text,'Sync') and contains(@text,'Failed')]") })
 	private WebElement syncFailedPopup;
 	
 	@AndroidFindBy(xpath = "//*[contains(@content-desc,'Client Version')]")
 	private WebElement clientVersionText;
 
-	private static final Duration NO_SYNC_STARTED_RECLICK = Duration.ofSeconds(90);
 	/** While a sync runs, the Synchronize Data card shows "Syncing... {progress}%" instead of the last sync time. */
 	private static final String SYNC_IN_PROGRESS_TEXT = "Syncing";
 	private String syncLabelBeforeClick;
@@ -215,6 +217,7 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 		long start = System.currentTimeMillis();
 		long deadline = start + maxWait.toMillis();
 		boolean clickedAgain = false;
+		Duration reclickAfter = ArcConfigManager.getWait("noSyncStartedReclickSeconds");
 		while (System.currentTimeMillis() < deadline) {
 			if (isElementDisplayed(syncCompletedPopup, 3)) {
 				clickOnElement(restartButton);
@@ -245,10 +248,10 @@ public class RegistrationTasksPageEnglish extends RegistrationTasksPage {
 			}
 			// Click again only if the label never changed, i.e. no sync started; never while progress is shown
 			if (!clickedAgain && label.equals(syncLabelBeforeClick)
-					&& System.currentTimeMillis() - start > NO_SYNC_STARTED_RECLICK.toMillis()) {
+					&& System.currentTimeMillis() - start > reclickAfter.toMillis()) {
 				clickedAgain = true;
 				logger.info("No sync result {} s after clicking Synchronize Data and the last sync time is unchanged;"
-						+ " clicking it again", NO_SYNC_STARTED_RECLICK.getSeconds());
+						+ " clicking it again", reclickAfter.getSeconds());
 				logScreen();
 				clickOnElement(synchronizeDataButton);
 			}

@@ -37,16 +37,16 @@ public class AdminTestUtil extends BaseTestCase {
 	private static String zoneMappingRequest = "/config/Authorization/zoneMappingRequest.json";
 
 	private static String machinesUrl() {
-		return ApplnURI + ArcConfigManager.getProperty("machineUrl", "/v1/masterdata/machines");
+		return ApplnURI + ArcConfigManager.getRequiredProperty("machineUrl");
 	}
 
 	private static String machineSearchUrl() {
-		return ApplnURI + ArcConfigManager.getProperty("machineSearchUrl", "/v1/masterdata/machines/search");
+		return ApplnURI + ArcConfigManager.getRequiredProperty("machineSearchUrl");
 	}
 
 	public static String getmachinespecificationsID(String role) {
 		String machineDetails = RestClient
-				.getRequestWithCookie(ApplnURI + "/v1/masterdata/machinespecifications/all", MediaType.APPLICATION_JSON,
+				.getRequestWithCookie(ApplnURI + ArcConfigManager.getRequiredProperty("machineSpecificationUrl"), MediaType.APPLICATION_JSON,
 						MediaType.APPLICATION_JSON, COOKIENAME, new KernelAuthentication().getTokenByRole(role))
 				.asString();
 

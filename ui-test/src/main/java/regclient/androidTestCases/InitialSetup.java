@@ -27,15 +27,6 @@ public class InitialSetup extends AndroidBaseTest {
 	private static final Logger logger = LoggerFactory.getLogger(InitialSetup.class);
 
 	private static final String MACHINE_ACTIVATED = "Status updated successfully for machine";
-	private static final int MACHINE_NOT_FOUND_WAIT_SECONDS = 30;
-	private static final int COPY_TEXT_POPUP_WAIT_SECONDS = 10;
-	private static final int LANGUAGE_CHECK_WAIT_SECONDS = 30;
-	private static final int SKIP_TO_HOME_WAIT_SECONDS = 15;
-	private static final int SYNC_RESULT_WAIT_SECONDS = 600;
-	private static final Duration FIRST_LOGIN_DELAY = Duration.ofMinutes(10);
-	private static final Duration LOGIN_RETRY_INTERVAL = Duration.ofMinutes(1);
-	private static final Duration SYNC_TIMEOUT = Duration.ofMinutes(20);
-	private static final Duration MANUAL_SYNC_TIMEOUT = Duration.ofMinutes(10);
 
 	private static boolean machineAlreadyAdded = false;
 	/** The machine's center on the server when it is not regCenterId (after a CenterRemap run); otherwise null. */
@@ -59,7 +50,7 @@ public class InitialSetup extends AndroidBaseTest {
 
 		login(loginPage);
 
-		if (!loginPage.isMachineNotFoundMessageDisplayed(MACHINE_NOT_FOUND_WAIT_SECONDS)) {
+		if (!loginPage.isMachineNotFoundMessageDisplayed(ArcConfigManager.getWaitSeconds("machineNotFoundWaitSeconds"))) {
 			if (machineName == null) {
 				machineAlreadyAdded = true;
 				throw new SkipException("Device is already onboarded; machine details could not be read to validate it");
@@ -89,16 +80,16 @@ public class InitialSetup extends AndroidBaseTest {
 		}
 		LoginPageEnglish loginPage = new LoginPageEnglish(driver);
 
-		boolean partlySynced = loginPage.isLanguageSelectionDisplayed(LANGUAGE_CHECK_WAIT_SECONDS);
+		boolean partlySynced = loginPage.isLanguageSelectionDisplayed(ArcConfigManager.getWaitSeconds("languageCheckWaitSeconds"));
 		if (partlySynced) {
 			logger.info("Other languages are listed, so a sync ran before; logging in to complete it");
 		}
 
 		if (!machineAlreadyAdded && !partlySynced) {
-			logger.info("Waiting {} min for the new machine to become available", FIRST_LOGIN_DELAY.toMinutes());
-			Thread.sleep(FIRST_LOGIN_DELAY.toMillis());
+			logger.info("Waiting {} min for the new machine to become available", ArcConfigManager.getWait("firstLoginDelaySeconds").toMinutes());
+			Thread.sleep(ArcConfigManager.getWait("firstLoginDelaySeconds").toMillis());
 		}
-		long deadline = System.currentTimeMillis() + SYNC_TIMEOUT.toMillis();
+		long deadline = System.currentTimeMillis() + ArcConfigManager.getWait("initialSyncTimeoutSeconds").toMillis();
 		boolean syncRan = partlySynced;
 
 		for (int attempt = 1;; attempt++) {
@@ -109,8 +100,8 @@ public class InitialSetup extends AndroidBaseTest {
 			login(loginPage);
 
 			InitialSyncResult result = syncRan
-					? loginPage.waitForInitialSyncResult(SYNC_RESULT_WAIT_SECONDS, 0)
-					: loginPage.waitForInitialSyncResult(SYNC_RESULT_WAIT_SECONDS);
+					? loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"), 0)
+					: loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"));
 			if (result != InitialSyncResult.NO_RESULT) {
 				syncRan = true;
 			}
@@ -134,7 +125,7 @@ public class InitialSetup extends AndroidBaseTest {
 
 			long remaining = deadline - System.currentTimeMillis();
 			if (remaining <= 0) {
-				fail("Initial sync did not complete within " + SYNC_TIMEOUT.toMinutes() + " minutes ("
+				fail("Initial sync did not complete within " + ArcConfigManager.getWait("initialSyncTimeoutSeconds").toMinutes() + " minutes ("
 						+ attempt + " login attempts)");
 			}
 			if (result == InitialSyncResult.LOGIN_STUCK) {
@@ -146,7 +137,7 @@ public class InitialSetup extends AndroidBaseTest {
 				logger.info("Manual sync did not complete; relaunching and retrying now");
 				continue;
 			}
-			long sleep = Math.min(LOGIN_RETRY_INTERVAL.toMillis(), remaining);
+			long sleep = Math.min(ArcConfigManager.getWait("loginRetryIntervalSeconds").toMillis(), remaining);
 			logger.info("Sync gave no result; retrying login in {} s", sleep / 1000);
 			Thread.sleep(sleep);
 		}
@@ -155,7 +146,7 @@ public class InitialSetup extends AndroidBaseTest {
 	/** Copies the device credentials from the MOSIP logo popup; returns the machine name, or null if it does not open. */
 	private String copyMachineDetailsFromDevice(LoginPageEnglish loginPage) {
 		loginPage.clickandHold();
-		if (!loginPage.isCopyTextPopupDisplayed(COPY_TEXT_POPUP_WAIT_SECONDS)) {
+		if (!loginPage.isCopyTextPopupDisplayed(ArcConfigManager.getWaitSeconds("copyTextPopupWaitSeconds"))) {
 			logger.info("Device Credentials popup did not open before login; using the login-first flow");
 			return null;
 		}
@@ -223,7 +214,7 @@ public class InitialSetup extends AndroidBaseTest {
 			return false;
 		}
 		// A sync already ran (and crashed), so the app will not start one: go straight to Synchronize Data
-		InitialSyncResult result = loginPage.waitForInitialSyncResult(SYNC_RESULT_WAIT_SECONDS, 0);
+		InitialSyncResult result = loginPage.waitForInitialSyncResult(ArcConfigManager.getWaitSeconds("syncResultWaitSeconds"), 0);
 		switch (result) {
 		case COMPLETED:
 			return true;
@@ -239,13 +230,13 @@ public class InitialSetup extends AndroidBaseTest {
 
 	private boolean synchronizeFromHome(LoginPageEnglish loginPage) {
 		try {
-			if (!loginPage.isHomePageDisplayed(2) && loginPage.isSkipToHomeButtonDisplayed(SKIP_TO_HOME_WAIT_SECONDS)) {
+			if (!loginPage.isHomePageDisplayed(2) && loginPage.isSkipToHomeButtonDisplayed(ArcConfigManager.getWaitSeconds("skipToHomeWaitSeconds"))) {
 				loginPage.clickOnSkipToHomeButton();
 			}
 			RegistrationTasksPageEnglish homePage = new RegistrationTasksPageEnglish(driver);
 			homePage.handleLocationPermission();
 			homePage.startManualSync();
-			return homePage.waitForManualSyncResult(MANUAL_SYNC_TIMEOUT);
+			return homePage.waitForManualSyncResult(ArcConfigManager.getWait("manualSyncTimeoutSeconds"));
 		} catch (RuntimeException e) {
 			logger.warn("Manual sync from the home page did not work: {}", e.getMessage());
 			return false;
