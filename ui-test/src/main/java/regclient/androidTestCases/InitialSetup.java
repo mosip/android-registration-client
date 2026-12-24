@@ -213,6 +213,9 @@ public class InitialSetup extends AndroidBaseTest {
 	}
 
 	private boolean synchronizeAfterFailedInitialSync(LoginPageEnglish loginPage, long deadline) {
+		if (System.currentTimeMillis() >= deadline) {
+			return false;
+		}
 		try {
 			logger.info("Initial sync failed; relaunching and logging in again to run Synchronize Data");
 			loginPage.relaunchApplication();
@@ -237,6 +240,9 @@ public class InitialSetup extends AndroidBaseTest {
 
 	/** Relaunches the app, logs in, and runs Synchronize Data if the login lands on the home page. */
 	private boolean relaunchAndSynchronize(LoginPageEnglish loginPage, long deadline) {
+		if (System.currentTimeMillis() >= deadline) {
+			return false;
+		}
 		try {
 			logger.info("Relaunching the Registration Client after it closed during the initial sync");
 			loginPage.relaunchApplication();
@@ -261,6 +267,9 @@ public class InitialSetup extends AndroidBaseTest {
 	}
 
 	private boolean synchronizeFromHome(LoginPageEnglish loginPage, long deadline) {
+		if (System.currentTimeMillis() >= deadline) {
+			return false;
+		}
 		try {
 			if (!loginPage.isHomePageDisplayed(2) && loginPage.isSkipToHomeButtonDisplayed(ArcConfigManager.getWaitSeconds("skipToHomeWaitSeconds"))) {
 				loginPage.clickOnSkipToHomeButton();

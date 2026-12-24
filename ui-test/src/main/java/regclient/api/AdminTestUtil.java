@@ -514,9 +514,9 @@ public class AdminTestUtil extends BaseTestCase {
 	private static void requireSameKey(JSONObject machine, String field, String deviceKey) {
 		String serverKey = machine.optString(field);
 		if (serverKey.isEmpty() || deviceKey == null) {
-			logger.warn("Could not compare " + field + " for machine " + machine.optString("name")
-					+ "; the value is missing on the server or the device");
-			return;
+			throw new IllegalStateException("Cannot compare " + field + " for machine " + machine.optString("name")
+					+ " (id " + machine.optString("id") + "); the value is missing on the "
+					+ (serverKey.isEmpty() ? "server" : "device"));
 		}
 		if (!normalizeKey(serverKey).equals(normalizeKey(deviceKey))) {
 			throw new IllegalStateException("Machine " + machine.optString("name") + " (id " + machine.optString("id")
