@@ -143,9 +143,12 @@ public class AdminTestUtil extends BaseTestCase {
 		Response response = RestClient.postRequestWithCookieNoLog(machineSearchUrl(),
 				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
 				token);
-		JSONObject responseobj = new JSONObject(response.asString()).optJSONObject("response");
-		if (responseobj == null) {
-			return null;
+		JSONObject responseJson = new JSONObject(response.asString());
+		JSONArray errors = responseJson.optJSONArray("errors");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if ((errors != null && errors.length() > 0) || responseobj == null) {
+			throw new IllegalStateException("Searching for machine " + name + " failed: HTTP " + response.getStatusCode()
+					+ ", errors " + responseJson.opt("errors"));
 		}
 		JSONArray data = responseobj.optJSONArray("data");
 		if (data == null) {
@@ -496,10 +499,34 @@ public class AdminTestUtil extends BaseTestCase {
 		}
 		JSONObject existing = findMachineByName(name);
 		if (existing != null && !existing.optString("id").isEmpty()) {
+			requireSameKeys(existing, signPublicKey, publicKey);
 			logger.info("Machine " + name + " already exists with id " + existing.optString("id") + "; reusing it");
 			return existing.optString("id");
 		}
 		throw new IllegalStateException("Could not create or find machine with name " + name);
+	}
+
+	public static void requireSameKeys(JSONObject machine, String signPublicKey, String publicKey) {
+		requireSameKey(machine, "signPublicKey", signPublicKey);
+		requireSameKey(machine, "publicKey", publicKey);
+	}
+
+	private static void requireSameKey(JSONObject machine, String field, String deviceKey) {
+		String serverKey = machine.optString(field);
+		if (serverKey.isEmpty() || deviceKey == null) {
+			logger.warn("Could not compare " + field + " for machine " + machine.optString("name")
+					+ "; the value is missing on the server or the device");
+			return;
+		}
+		if (!normalizeKey(serverKey).equals(normalizeKey(deviceKey))) {
+			throw new IllegalStateException("Machine " + machine.optString("name") + " (id " + machine.optString("id")
+					+ ") on the server has a different " + field + " from this device, usually because the app was "
+					+ "reinstalled or its data cleared. Delete or update that machine on the server, then run again.");
+		}
+	}
+
+	private static String normalizeKey(String key) {
+		return key.replaceAll("[\\s=]", "").replace('-', '+').replace('_', '/');
 	}
 
 	public static String activateMachine(String id) {

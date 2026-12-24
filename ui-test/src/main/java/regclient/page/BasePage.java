@@ -43,11 +43,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.appium.java_client.appmanagement.ApplicationState;
 import static java.time.Duration.ofSeconds;
 
-import java.awt.Toolkit;
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.Transferable;
-import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -343,7 +338,7 @@ public class BasePage {
 	}
 
 
-	protected void getMachineDetail() throws UnsupportedFlavorException, IOException, InterruptedException {
+	protected void getMachineDetail() throws IOException, InterruptedException {
 		signPublicKey = null;
 		publicKey = null;
 		name = null;
@@ -363,27 +358,16 @@ public class BasePage {
 			}
 		}
 
-		String copiedText = deviceText;
-		if (copiedText == null) {
-			Transferable contents = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
-			if (contents != null && contents.isDataFlavorSupported(DataFlavor.stringFlavor)) {
-				String hostText = (String) contents.getTransferData(DataFlavor.stringFlavor);
-				if (isMachineDetailJson(hostText)) {
-					copiedText = hostText;
-				}
-			}
-		}
-		if (copiedText == null) {
+		if (deviceText == null) {
 			throw new IllegalStateException("Machine details JSON (signPublicKey/publicKey/name) was not found on the "
-					+ "device or host clipboard after tapping COPY TEXT");
+					+ "device clipboard after tapping COPY TEXT");
 		}
 
-		JsonNode jsonNode = new ObjectMapper().readTree(copiedText);
+		JsonNode jsonNode = new ObjectMapper().readTree(deviceText);
 		signPublicKey = jsonNode.get("signPublicKey").asText();
 		publicKey = jsonNode.get("publicKey").asText();
 		name = jsonNode.get("name").asText();
-		logger.info("Read machine details from {} clipboard for machine name {}", deviceText != null ? "device" : "host",
-				name);
+		logger.info("Read machine details from the device clipboard for machine name {}", name);
 	}
 
 	private static boolean isMachineDetailJson(String text) {

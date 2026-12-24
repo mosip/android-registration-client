@@ -9,7 +9,6 @@ import regclient.api.ArcConfigManager;
 import regclient.page.LoginPage;
 import regclient.page.RegistrationTasksPage;
 
-import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
 import java.time.Duration;
 
@@ -238,7 +237,7 @@ public class LoginPageEnglish extends LoginPage {
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted while reading machine details", e);
-		} catch (UnsupportedFlavorException | IOException e) {
+		} catch (IOException e) {
 			throw new IllegalStateException("Could not read machine details from clipboard", e);
 		}
 	}
@@ -316,12 +315,9 @@ public class LoginPageEnglish extends LoginPage {
 		long loginStuckMs = ArcConfigManager.getWait("loginScreenStuckSeconds").toMillis();
 		long appStateCheckMs = ArcConfigManager.getWait("appStateCheckIntervalSeconds").toMillis();
 		while (System.currentTimeMillis() < deadline) {
-			if (isElementDisplayed(syncCompletedContainsMessage, 2)) {
-				return InitialSyncResult.COMPLETED;
-			}
-			if (isElementDisplayed(syncFailedMessage, 2)) {
-				logger.info("Initial sync failed: 'Sync. Failed' popup displayed");
-				return InitialSyncResult.FAILED;
+			InitialSyncResult dialogResult = readSyncResultDialog(2);
+			if (dialogResult != null) {
+				return dialogResult;
 			}
 			if (System.currentTimeMillis() - lastAppStateCheck >= appStateCheckMs) {
 				lastAppStateCheck = System.currentTimeMillis();
@@ -329,6 +325,10 @@ public class LoginPageEnglish extends LoginPage {
 					logger.info("Registration Client is no longer in the foreground during the initial sync");
 					return InitialSyncResult.APP_CLOSED;
 				}
+			}
+			dialogResult = readSyncResultDialog(0);
+			if (dialogResult != null) {
+				return dialogResult;
 			}
 			if (isElementDisplayed(loginButton, 1)) {
 				if (loginSeenSince < 0) {
@@ -340,6 +340,10 @@ public class LoginPageEnglish extends LoginPage {
 				}
 			} else {
 				loginSeenSince = -1;
+			}
+			dialogResult = readSyncResultDialog(0);
+			if (dialogResult != null) {
+				return dialogResult;
 			}
 			if (isElementDisplayed(homeSynchronizeDataButton, 1) || isElementDisplayed(skipToHomeButton, 1)) {
 				if (homeGraceMs <= 0) {
@@ -360,6 +364,18 @@ public class LoginPageEnglish extends LoginPage {
 		logger.info("Neither sync completed nor sync failed was shown within " + timeoutSeconds + " seconds");
 		logger.info("Screen at timeout:\n{}", driver.getPageSource());
 		return InitialSyncResult.NO_RESULT;
+	}
+
+	/** Returns the result shown by the sync result dialog, or null if neither appears within the wait. */
+	private InitialSyncResult readSyncResultDialog(int waitSeconds) {
+		if (isElementDisplayed(syncCompletedContainsMessage, waitSeconds)) {
+			return InitialSyncResult.COMPLETED;
+		}
+		if (isElementDisplayed(syncFailedMessage, waitSeconds)) {
+			logger.info("Initial sync failed: 'Sync. Failed' popup displayed");
+			return InitialSyncResult.FAILED;
+		}
+		return null;
 	}
 
 	public void dismissSyncFailedPopup() {

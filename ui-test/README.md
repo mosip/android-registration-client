@@ -180,6 +180,10 @@ src/main/resources/config
 
 ---
 
+### New keys for existing setups
+
+`Kernel.properties` must define `machineUrl`, `machineSearchUrl`, `machineSpecificationUrl` and the `*Seconds` waits listed under `# Waits, in seconds`. They have no defaults in code, so if you keep your own copy of the file, add them from the repository version.
+
 ## UIN / AID Generation Flow
 
 Several scenarios need an existing identity: the **introducer** for Minor/Infant registrations and the **UIN** used by the Update My UIN scenarios. These are kept in `resources/config/Kernel.properties`:

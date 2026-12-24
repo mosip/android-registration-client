@@ -7,6 +7,7 @@ import static org.testng.Assert.fail;
 import java.time.Duration;
 
 import org.json.JSONObject;
+import org.openqa.selenium.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testng.SkipException;
@@ -29,11 +30,22 @@ public class InitialSetup extends AndroidBaseTest {
 	private static final String MACHINE_ACTIVATED = "Status updated successfully for machine";
 
 	private static boolean machineAlreadyAdded = false;
-	/** The machine's center on the server when it is not regCenterId (after a CenterRemap run); otherwise null. */
+	private static boolean machineSetupFailed = false;
 	private static String machineOnOtherCenter = null;
 
 	@Test(priority = 0, description = "Add machine details")
 	public void addMachineDetails() {
+		try {
+			addMachine();
+		} catch (SkipException e) {
+			throw e;
+		} catch (RuntimeException | AssertionError e) {
+			machineSetupFailed = true;
+			throw e;
+		}
+	}
+
+	private void addMachine() {
 		LoginPageEnglish loginPage = new LoginPageEnglish(driver);
 		assertTrue(loginPage.isWelcomeMessageInSelectedLanguageDisplayed(),
 				"verify if the welcome msg in selected language displayed");
@@ -72,8 +84,10 @@ public class InitialSetup extends AndroidBaseTest {
 
 	@Test(priority = 1, description = "Verify initial app launch after machine details are configured")
 	public void initialLaunch() throws InterruptedException {
+		if (machineSetupFailed) {
+			throw new SkipException("addMachineDetails failed, so the initial login cannot succeed");
+		}
 		if (machineOnOtherCenter != null) {
-			// The app is set up for that center, so androidregclient-32 (regCenterId) cannot log in
 			throw new SkipException("Machine is on center " + machineOnOtherCenter + " after an earlier CenterRemap run, "
 					+ "so the initial login is skipped. CenterRemap moves it back to regCenterId first; for other "
 					+ "suites, run CenterRemap or clear the app data.");
@@ -146,7 +160,12 @@ public class InitialSetup extends AndroidBaseTest {
 
 	/** Copies the device credentials from the MOSIP logo popup; returns the machine name, or null if it does not open. */
 	private String copyMachineDetailsFromDevice(LoginPageEnglish loginPage) {
-		loginPage.clickandHold();
+		try {
+			loginPage.clickandHold();
+		} catch (TimeoutException e) {
+			logger.info("MOSIP logo not found before login; using the login-first flow");
+			return null;
+		}
 		if (!loginPage.isCopyTextPopupDisplayed(ArcConfigManager.getWaitSeconds("copyTextPopupWaitSeconds"))) {
 			logger.info("Device Credentials popup did not open before login; using the login-first flow");
 			return null;
@@ -162,6 +181,7 @@ public class InitialSetup extends AndroidBaseTest {
 		String id = existing.optString("id");
 		assertEquals(existing.optString("name"), machineName,
 				"verify the machine on the server matches this device's machine name");
+		AdminTestUtil.requireSameKeys(existing, BasePage.getSignPublicKey(), BasePage.getPublicKey());
 		if (!existing.optBoolean("isActive", false)) {
 			logger.info("Machine {} (id {}) is inactive; activating it", machineName, id);
 			assertEquals(AdminTestUtil.activateMachine(id), MACHINE_ACTIVATED, "verify if machine is activated");
