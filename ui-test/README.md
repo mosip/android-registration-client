@@ -158,7 +158,7 @@ regclientScenariosToExecute=LoginTest,NewRegistrationAdult,UpdateMyUinUpdateDocu
 
 * Leave it empty to run the full suite from `testng.xml` (for a packaged JAR run, copy it into `target` first; see above).
 * Misspelled names are silently skipped; use the class names from `regclient.androidTestCases`.
-* On a fresh install or a new environment, run `AddMachineDetails,InitialLaunch,LoginTest` first.
+* On a fresh install or a new environment, run `InitialSetup,LoginTest` first.
 * Some scenarios need test data first; see [UIN / AID Generation Flow](#uin--aid-generation-flow).
 
 ---
@@ -179,6 +179,10 @@ src/main/resources/config
 (Maven will copy them to `target/classes/config`)
 
 ---
+
+### New keys for existing setups
+
+`Kernel.properties` must define `machineUrl`, `machineSearchUrl`, `machineSpecificationUrl` and the `*Seconds` waits listed under `# Waits, in seconds`. They have no defaults in code, so if you keep your own copy of the file, add them from the repository version.
 
 ## UIN / AID Generation Flow
 

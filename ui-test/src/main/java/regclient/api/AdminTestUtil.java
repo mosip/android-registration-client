@@ -36,9 +36,17 @@ public class AdminTestUtil extends BaseTestCase {
 	public static boolean initialized = false;
 	private static String zoneMappingRequest = "/config/Authorization/zoneMappingRequest.json";
 
+	private static String machinesUrl() {
+		return ApplnURI + ArcConfigManager.getRequiredProperty("machineUrl");
+	}
+
+	private static String machineSearchUrl() {
+		return ApplnURI + ArcConfigManager.getRequiredProperty("machineSearchUrl");
+	}
+
 	public static String getmachinespecificationsID(String role) {
 		String machineDetails = RestClient
-				.getRequestWithCookie(ApplnURI + "/v1/masterdata/machinespecifications/all", MediaType.APPLICATION_JSON,
+				.getRequestWithCookie(ApplnURI + ArcConfigManager.getRequiredProperty("machineSpecificationUrl"), MediaType.APPLICATION_JSON,
 						MediaType.APPLICATION_JSON, COOKIENAME, new KernelAuthentication().getTokenByRole(role))
 				.asString();
 
@@ -98,12 +106,61 @@ public class AdminTestUtil extends BaseTestCase {
 		requestJson.getJSONObject("request").put("zoneCode", propsKernel.getProperty("zone"));
 		requestJson.getJSONObject("request").put("signPublicKey", signPublicKey);
 
-		response = RestClient.postRequestWithCookie(BaseTestCase.ApplnURI + "/v1/masterdata/machines",
+		response = RestClient.postRequestWithCookie(machinesUrl(),
 				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
 				token);
 		JSONObject responseJson = new JSONObject(response.asString());
-		JSONObject responseobj = responseJson.getJSONObject("response");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if (responseobj == null) {
+			// Typically a duplicate (machine with same name/keys already exists); caller falls back to search
+			logger.warn("Create machine failed for name " + name + ": " + responseJson.opt("errors"));
+			return null;
+		}
 		return responseobj.getString("id");
+	}
+
+	public static JSONObject findMachineByName(String name) {
+		String token = kernelAuthLib.getTokenByRole("globalAdmin");
+		JSONObject filter = new JSONObject();
+		filter.put("columnName", "name");
+		filter.put("type", "equals");
+		filter.put("value", name);
+		JSONObject pagination = new JSONObject();
+		pagination.put("pageStart", 0);
+		pagination.put("pageFetch", 10);
+		JSONObject request = new JSONObject();
+		request.put("filters", new JSONArray().put(filter));
+		request.put("sort", new JSONArray());
+		request.put("pagination", pagination);
+		request.put("languageCode", getLanguageList().get(0));
+		JSONObject requestJson = new JSONObject();
+		requestJson.put("id", "string");
+		requestJson.put("metadata", new JSONObject());
+		requestJson.put("requesttime", AdminTestUtil.generateCurrentUTCTimeStamp());
+		requestJson.put("version", "string");
+		requestJson.put("request", request);
+
+		Response response = RestClient.postRequestWithCookieNoLog(machineSearchUrl(),
+				requestJson.toString(), MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME,
+				token);
+		JSONObject responseJson = new JSONObject(response.asString());
+		JSONArray errors = responseJson.optJSONArray("errors");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if ((errors != null && errors.length() > 0) || responseobj == null) {
+			throw new IllegalStateException("Searching for machine " + name + " failed: HTTP " + response.getStatusCode()
+					+ ", errors " + responseJson.opt("errors"));
+		}
+		JSONArray data = responseobj.optJSONArray("data");
+		if (data == null) {
+			return null;
+		}
+		for (int i = 0; i < data.length(); i++) {
+			JSONObject machine = data.getJSONObject(i);
+			if (name.equals(machine.optString("name"))) {
+				return machine;
+			}
+		}
+		return null;
 	}
 
 	public static void initialize() {
@@ -435,17 +492,60 @@ public class AdminTestUtil extends BaseTestCase {
 		logger.info(response);
 	}
 
+	public static String createOrFindMachine(String signPublicKey, String publicKey, String name) {
+		String id = creteaMachine(signPublicKey, publicKey, name);
+		if (id != null) {
+			return id;
+		}
+		JSONObject existing = findMachineByName(name);
+		if (existing != null && !existing.optString("id").isEmpty()) {
+			requireSameKeys(existing, signPublicKey, publicKey);
+			logger.info("Machine " + name + " already exists with id " + existing.optString("id") + "; reusing it");
+			return existing.optString("id");
+		}
+		throw new IllegalStateException("Could not create or find machine with name " + name);
+	}
+
+	public static void requireSameKeys(JSONObject machine, String signPublicKey, String publicKey) {
+		requireSameKey(machine, "signPublicKey", signPublicKey);
+		requireSameKey(machine, "publicKey", publicKey);
+	}
+
+	private static void requireSameKey(JSONObject machine, String field, String deviceKey) {
+		String serverKey = machine.optString(field);
+		if (serverKey.isEmpty() || deviceKey == null) {
+			throw new IllegalStateException("Cannot compare " + field + " for machine " + machine.optString("name")
+					+ " (id " + machine.optString("id") + "); the value is missing on the "
+					+ (serverKey.isEmpty() ? "server" : "device"));
+		}
+		if (!normalizeKey(serverKey).equals(normalizeKey(deviceKey))) {
+			throw new IllegalStateException("Machine " + machine.optString("name") + " (id " + machine.optString("id")
+					+ ") on the server has a different " + field + " from this device, usually because the app was "
+					+ "reinstalled or its data cleared. Delete or update that machine on the server, then run again.");
+		}
+	}
+
+	private static String normalizeKey(String key) {
+		return key.replaceAll("[\\s=]", "").replace('-', '+').replace('_', '/');
+	}
+
 	public static String activateMachine(String id) {
+		if (id == null || id.isBlank()) {
+			throw new IllegalArgumentException("Machine id is required to activate a machine");
+		}
 		String token = kernelAuthLib.getTokenByRole("globalAdmin");
-		String url = ApplnURI + "/v1/masterdata/machines";
+		String url = machinesUrl();
 		HashMap<String, String> map = new HashMap<String, String>();
 		map.put("isActive", "true");
 		map.put("id", id);
 		Response response = RestClient.patchRequestWithCookieAndQueryParm(url, map, MediaType.APPLICATION_JSON,
-				MediaType.APPLICATION_JSON, "Authorization", token);
+				MediaType.APPLICATION_JSON, BaseTestCase.COOKIENAME, token);
 		logger.info(response);
 		JSONObject responseJson = new JSONObject(response.asString());
-		JSONObject responseobj = responseJson.getJSONObject("response");
+		JSONObject responseobj = responseJson.optJSONObject("response");
+		if (responseobj == null) {
+			throw new IllegalStateException("Activating machine " + id + " failed: " + responseJson.opt("errors"));
+		}
 		return responseobj.getString("status");
 	}
 

@@ -83,10 +83,31 @@ public class DriverManager {
 	}
 
 	public static AppiumDriver getDriver() throws MalformedURLException, InterruptedException {
+		AppiumDriver existing = appiumDriver.get();
+		if (isSessionAlive(existing)) {
+			logger.info("Reusing existing Appium session {}", existing.getSessionId());
+			return existing;
+		}
 		return getAndroidDriver();
 	}
 
+	public static boolean isSessionAlive(AppiumDriver driver) {
+		if (driver == null || driver.getSessionId() == null) {
+			return false;
+		}
+		try {
+			driver.manage().window().getSize();
+			return true;
+		} catch (RuntimeException e) {
+			logger.warn("Appium session {} is no longer usable: {}", driver.getSessionId(), e.getMessage());
+			return false;
+		}
+	}
+
 	public static void startAppiumServer() {
+		if (service != null && service.isRunning()) {
+			return;
+		}
 		PropertiesReader propertiesReader = new PropertiesReader();
 		String ipAddress = System.getProperty("ipAddress") != null ? System.getProperty("ipAddress")
 				: propertiesReader.getIpAddress();

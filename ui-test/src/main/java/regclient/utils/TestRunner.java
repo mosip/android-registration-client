@@ -59,8 +59,7 @@ public class TestRunner {
 			suite.setName("MySuite");
 			suite.addListener("regclient.utils.EmailableReport");
 
-			XmlClass addMachineDetails = new XmlClass("regclient.androidTestCases.AddMachineDetails");
-			XmlClass initialLaunch = new XmlClass("regclient.androidTestCases.InitialLaunch");
+			XmlClass initialLaunch = new XmlClass("regclient.androidTestCases.InitialSetup");
 			XmlClass loginTest = new XmlClass("regclient.androidTestCases.LoginTest");
 			XmlClass newRegistrationAdult = new XmlClass("regclient.androidTestCases.NewRegistrationAdult");
 			XmlClass newRegistrationAdultException = new XmlClass(
@@ -92,11 +91,10 @@ public class TestRunner {
 			String[] Scenarionames = ArcConfigManager.gettestcases().split(",");
 			for (String test : Scenarionames) {
 				String Scenarioname = test.toLowerCase();
-
-				if (Scenarioname.equalsIgnoreCase("addMachineDetails"))
-					classes.add(addMachineDetails);
-
-				if (Scenarioname.equalsIgnoreCase("initialLaunch"))
+				if ((Scenarioname.equalsIgnoreCase("initialSetup")
+						|| Scenarioname.equalsIgnoreCase("initialLaunch")
+						|| Scenarioname.equalsIgnoreCase("addMachineDetails"))
+						&& !classes.contains(initialLaunch))
 					classes.add(initialLaunch);
 
 				if (Scenarioname.equalsIgnoreCase("loginTest"))
